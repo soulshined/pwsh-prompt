@@ -6,6 +6,10 @@ namespace PwshPrompt.IO.Choice;
 
 internal sealed partial class Picker
 {
+	// Skips the handler when a search hides every item, since it needs a current item.
+	private static Func<Picker, LoopSignal<int[]>> WhenItemsVisible(Func<Picker, LoopSignal<int[]>> handler)
+		=> (self) => self.Items.Length == 0 ? LoopSignal<int[]>.Continue : handler(self);
+
 	private static readonly FrozenDictionary<Keychord, Func<Picker, LoopSignal<int[]>>> KeyMap =
 		new Dictionary<Keychord, Func<Picker, LoopSignal<int[]>>>
 		{
@@ -14,7 +18,7 @@ internal sealed partial class Picker
 				self._buffer.WriteLine();
 				throw new PipelineStoppedException();
 			},
-			[new(ConsoleKey.UpArrow)] = static (self) =>
+			[new(ConsoleKey.UpArrow)] = WhenItemsVisible(static (self) =>
 			{
 				int prev = self.CurrentIndex, prev_page = self.CurrentPage;
 				self.MoveCursor(-1);
@@ -24,8 +28,8 @@ internal sealed partial class Picker
 				else
 					self.Render();
 				return LoopSignal<int[]>.Continue;
-			},
-			[new(ConsoleKey.DownArrow)] = static (self) =>
+			}),
+			[new(ConsoleKey.DownArrow)] = WhenItemsVisible(static (self) =>
 			{
 				int prev = self.CurrentIndex, prev_page = self.CurrentPage;
 				self.MoveCursor(1);
@@ -35,30 +39,38 @@ internal sealed partial class Picker
 				else
 					self.Render();
 				return LoopSignal<int[]>.Continue;
-			},
-			[new(ConsoleKey.Enter)] = static (self) =>
+			}),
+			[new(ConsoleKey.Enter)] = WhenItemsVisible(static (self) =>
 			{
 				if (self.SupportsMultiple) {
 					int[] result = self.SelectedIndices.ToArray();
 					Array.Sort(result);
 					return LoopSignal<int[]>.Return(result);
 				}
-				return LoopSignal<int[]>.Return(new[] { self.CurrentIndex });
+				return LoopSignal<int[]>.Return(new[] { self.Items[self.CurrentIndex].Ordinal });
+			}),
+			[new(ConsoleKey.Escape)] = static (self) =>
+			{
+				if (self.SearchQuery.Length == 0)
+					return LoopSignal<int[]>.Return((int[]?)null);
+				self.ClearSearch();
+				self.Render();
+				return LoopSignal<int[]>.Continue;
 			},
-			[new(ConsoleKey.Escape)] = static (_) => LoopSignal<int[]>.Return((int[]?)null),
-			[new(ConsoleKey.Spacebar)] = static (self) =>
+			[new(ConsoleKey.Spacebar)] = WhenItemsVisible(static (self) =>
 			{
 				if (!self.SupportsMultiple)
 					return LoopSignal<int[]>.Continue;
-				if (!self.SelectedIndices.Remove(self.CurrentIndex))
-					self.SelectedIndices.Add(self.CurrentIndex);
+				int ordinal = self.Items[self.CurrentIndex].Ordinal;
+				if (!self.SelectedIndices.Remove(ordinal))
+					self.SelectedIndices.Add(ordinal);
 				if (self.BufferConfig.HasValue)
 					self.RedrawToggle();
 				else
 					self.Render();
 				return LoopSignal<int[]>.Continue;
-			},
-			[new(ConsoleKey.Home)] = static (self) =>
+			}),
+			[new(ConsoleKey.Home)] = WhenItemsVisible(static (self) =>
 			{
 				int prev = self.CurrentIndex;
 				self.CurrentIndex = self.CurrentPage * self.PageSize;
@@ -68,8 +80,8 @@ internal sealed partial class Picker
 				else
 					self.Render();
 				return LoopSignal<int[]>.Continue;
-			},
-			[new(ConsoleKey.End)] = static (self) =>
+			}),
+			[new(ConsoleKey.End)] = WhenItemsVisible(static (self) =>
 			{
 				int prev = self.CurrentIndex;
 				self.CurrentIndex = Math.Min(
@@ -81,7 +93,7 @@ internal sealed partial class Picker
 				else
 					self.Render();
 				return LoopSignal<int[]>.Continue;
-			},
+			}),
 			[new(ConsoleKey.PageDown)] = static (self) =>
 			{
 				if (self.TotalPages <= 1 || self.CurrentPage >= self.TotalPages - 1)
@@ -118,13 +130,13 @@ internal sealed partial class Picker
 				self.Render();
 				return LoopSignal<int[]>.Continue;
 			},
-			[new(ConsoleKey.F1)] = static (self) =>
+			[new(ConsoleKey.F1)] = WhenItemsVisible(static (self) =>
 			{
 				if (self.Items[self.CurrentIndex].Description is not null)
 					self.RenderDetailsView();
 				return LoopSignal<int[]>.Continue;
-			},
-			[new(ConsoleKey.A, ConsoleModifiers.Control)] = static (self) =>
+			}),
+			[new(ConsoleKey.A, ConsoleModifiers.Control)] = WhenItemsVisible(static (self) =>
 			{
 				if (self.SupportsMultiple) {
 					int page_start = self.CurrentPage * self.PageSize;
@@ -133,7 +145,7 @@ internal sealed partial class Picker
 					bool all_selected = true;
 					for (int i = page_start; i < page_end; i++)
 					{
-						if (!self.SelectedIndices.Contains(i))
+						if (!self.SelectedIndices.Contains(self.Items[i].Ordinal))
 						{
 							all_selected = false;
 							break;
@@ -142,11 +154,10 @@ internal sealed partial class Picker
 
 					if (all_selected)
 						for (int i = page_start; i < page_end; i++)
-							self.SelectedIndices.Remove(i);
+							self.SelectedIndices.Remove(self.Items[i].Ordinal);
 					else
 						for (int i = page_start; i < page_end; i++)
-							if (!self.SelectedIndices.Contains(i))
-								self.SelectedIndices.Add(i);
+							self.SelectedIndices.Add(self.Items[i].Ordinal);
 
 					if (self.BufferConfig.HasValue)
 						self.RedrawPageItemsAndTag();
@@ -155,6 +166,6 @@ internal sealed partial class Picker
 				}
 
 				return LoopSignal<int[]>.Continue;
-			},
+			}),
 		}.ToFrozenDictionary();
 }

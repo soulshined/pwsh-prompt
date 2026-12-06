@@ -163,6 +163,7 @@ internal sealed class ANSI {
 		internal static readonly AnsiColor GREEN       = new("23",  "4;35;39");
 		internal static readonly AnsiColor GRAY_LIGHT  = new("2",   "153;153;153");
 		internal static readonly AnsiColor DROP_SHADOW = new("30",  "20;20;20");
+		internal static readonly AnsiColor AMBER       = new("214", "255;175;0");
 
 		internal static string Foreground(AnsiColor color) => color.Fg;
 		internal static string Background(AnsiColor color) => color.Bg;

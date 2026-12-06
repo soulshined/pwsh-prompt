@@ -35,6 +35,31 @@ internal static class StringExtensions {
 		return sb.ToString();
 	}
 
+	/// <summary>
+	/// Like <see cref="TruncateIf"/>, but keeps the end of the text and replaces the start with an ellipsis.
+	/// </summary>
+	internal static string TruncateStartIf(this string text, int max_visual_width) {
+		if (text.VisualWidth() <= max_visual_width)
+			return text;
+
+		List<string> elements = new();
+		var enumerator = StringInfo.GetTextElementEnumerator(text);
+		while (enumerator.MoveNext())
+			elements.Add(enumerator.GetTextElement());
+
+		int width = 0;
+		int first = elements.Count;
+		for (int i = elements.Count - 1; i >= 0; i--) {
+			int cw = Math.Max(0, ElementWidth(elements[i]));
+			if (width + cw > max_visual_width - 1)
+				break;
+			width += cw;
+			first = i;
+		}
+
+		return '\u2026' + string.Concat(elements.Skip(first));
+	}
+
 	internal static bool EqualsAny(this string needle, string[] haystack, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
 	{
 		foreach (string item in haystack)
@@ -77,8 +102,12 @@ internal static class StringExtensions {
 	///   2. Supplementary-plane pictographs (>= U+10000) like 🗙 (U+1F5D9) that
 	///      have East_Asian_Width=Neutral but render as 2 cells.
 	///      Detected via .NET's UnicodeCategory (updates with the runtime).
+	/// An unpaired surrogate has no code point and renders as a single replacement character.
 	/// </summary>
 	private static int ElementWidth(string element) {
+		if (char.IsSurrogate(element[0]) && !char.IsSurrogatePair(element, 0))
+			return 1;
+
 		int cp = char.ConvertToUtf32(element, 0);
 		int cw = UnicodeCalculator.GetWidth(cp);
 		if (cw >= 2)

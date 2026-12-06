@@ -84,6 +84,7 @@ Navigable single or multi-select choice picker
 
 - **Keyboard driven** - arrow keys, digit keys (1-9 page-relative), PgUp/PgDn for pages, Ctrl+Home/Ctrl+End for first/last page, Home/End for first/last on page, Space to toggle, Enter to confirm, Escape to cancel
 - **Hotkeys** - bind any letter to a choice for instant selection
+- **Fuzzy search** - press `/` and type to narrow and rank the choices, with configurable key, debounce, and match highlighting
 - **Pagination** - automatic page splitting based on terminal height
 - **Multi-select** - select multiple options
 - **Alternate buffer** - fullscreen rendering with complete customization

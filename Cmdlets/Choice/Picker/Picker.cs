@@ -14,7 +14,8 @@ namespace PwshPrompt.IO.Choice;
 internal sealed partial class Picker
 {
 	// region CHOICES
-	private readonly Item[] Items;
+	private readonly Item[] AllItems;
+	private Item[] Items; // the visible items: AllItems, or the search results in ranked order
 	private readonly Label? Title;
 	private readonly Label Message;
 	private readonly string[] MessageParts;
@@ -32,17 +33,26 @@ internal sealed partial class Picker
 	private bool ShouldShowFullLegend;
 	// endregion APPEARANCE
 
+	// region SEARCH
+	private readonly SearchConfig Search;
+	private readonly StringBuilder SearchQuery = new();
+	private readonly Stopwatch SearchDebounce = new();
+	private int[]?[] MatchPositions; // parallel to Items
+	private bool IsSearching;
+	private bool IsSearchPending;
+	// endregion SEARCH
+
 	// region INTERNAL USAGE
-	private readonly HashSet<int> SelectedIndices = new();
+	private readonly HashSet<int> SelectedIndices = new(); // item ordinals
 	private int TotalPages = 1;
 	private int CurrentPage = 0;
 	private int PageSize = 0;
-	private int CurrentIndex;
+	private int CurrentIndex; // index into Items
 	private int RenderedLineCount;
 	private int CachedWidth;
 	private int CachedHeight;
 	private int DetailsViewScrollOffset;
-	private int ItemListStartLine; // AlternateScreen: 1-indexed terminal row of the tagline (items at +1). Inline: 0-indexed line offset from top of render block.
+	private int ItemListStartLine; // AlternateScreen: 1-indexed terminal row of the tagline (items at +1). Inline: 0-indexed line offset of the tagline from top of render block.
 	// endregion INTERNAL USAGE
 
 	private const int MAX_NUM_PAGINATION_DOTS = 5;
@@ -56,9 +66,13 @@ internal sealed partial class Picker
 		int? defaultIndex,
 		bool supportsMultiple,
 		PSHostRawUserInterface rawUI,
-		IBuffer buffer)
+		IBuffer buffer,
+		SearchConfig? search = null)
 	{
+		AllItems = items;
 		Items = items;
+		MatchPositions = new int[]?[items.Length];
+		Search = search ?? default;
 		SupportsMultiple = supportsMultiple;
 		Message = message;
 		Title = title;
@@ -92,6 +106,13 @@ internal sealed partial class Picker
 			{
 				if (!_buffer.KeyAvailable)
 				{
+					if (IsSearchPending && SearchDebounce.ElapsedMilliseconds >= Search.Debounce)
+					{
+						ApplySearch();
+						Render();
+						continue;
+					}
+
 					Size size = PSUI.WindowSize;
 					if (size.Width != CachedWidth || size.Height != CachedHeight)
 					{
@@ -99,17 +120,31 @@ internal sealed partial class Picker
 						CachedHeight = size.Height;
 						Render();
 					}
-					Thread.Sleep(50);
+					Thread.Sleep(IsSearchPending
+						? (int)Math.Clamp(Search.Debounce - SearchDebounce.ElapsedMilliseconds, 1, 50)
+						: 50);
 					continue;
 				}
 
 				ConsoleKeyInfo key = _buffer.ReadKey(intercept: true);
+
+				if (IsSearching && !(key.Key == ConsoleKey.C && key.Modifiers == ConsoleModifiers.Control))
+				{
+					HandleSearchKey(key);
+					continue;
+				}
 
 				if (KeyMap.TryGetValue(new(key.Key, key.Modifiers), out Func<Picker, LoopSignal<int[]>>? handler))
 				{
 					LoopSignal<int[]> signal = handler(this);
 					if (signal.ShouldReturn)
 						return signal.Value;
+					continue;
+				}
+
+				if (key.KeyChar == Search.Key)
+				{
+					StartSearch();
 					continue;
 				}
 
@@ -130,16 +165,17 @@ internal sealed partial class Picker
 					int hotkey_index = FindHotkey(key.KeyChar);
 					if (hotkey_index >= 0)
 					{
+						int ordinal = Items[hotkey_index].Ordinal;
 						if (SupportsMultiple)
 						{
-							if (!SelectedIndices.Remove(hotkey_index))
-								SelectedIndices.Add(hotkey_index);
+							if (!SelectedIndices.Remove(ordinal))
+								SelectedIndices.Add(ordinal);
 							CurrentIndex = hotkey_index;
 							CurrentPage = PageSize > 0 ? CurrentIndex / PageSize : 0;
 							Render();
 						}
 						else
-							return new[] { hotkey_index };
+							return new[] { ordinal };
 					}
 
 					if (key.KeyChar >= '1' && key.KeyChar <= '9')
@@ -147,16 +183,17 @@ internal sealed partial class Picker
 						int? digit_result = HandleDigit(key.KeyChar);
 						if (digit_result.HasValue)
 						{
+							int ordinal = Items[digit_result.Value].Ordinal;
 							if (SupportsMultiple)
 							{
-								if (!SelectedIndices.Remove(digit_result.Value))
-									SelectedIndices.Add(digit_result.Value);
+								if (!SelectedIndices.Remove(ordinal))
+									SelectedIndices.Add(ordinal);
 								CurrentIndex = digit_result.Value;
 								CurrentPage = PageSize > 0 ? CurrentIndex / PageSize : 0;
 								Render();
 							}
 							else
-								return new[] { digit_result.Value };
+								return new[] { ordinal };
 						}
 					}
 				}
@@ -286,6 +323,11 @@ internal sealed partial class Picker
 	}
 
 	private void RenderTagLine(StringBuilder buffer) {
+		if (IsSearching || SearchQuery.Length > 0) {
+			RenderSearchLine(buffer);
+			return;
+		}
+
 		int total_width = CachedWidth / 3;
 		bool buffer_config_exists = BufferConfig.HasValue;
 		int inner_width = buffer_config_exists ? CachedWidth - 2 : CachedWidth;
@@ -441,19 +483,24 @@ internal sealed partial class Picker
 	private int RenderItemList(StringBuilder buffer, bool pad_to_page_size, int available_items_line_count) {
 		// region Pagination Calc
 		PageSize = available_items_line_count;
-		TotalPages = (int)Math.Ceiling((double)Items.Length / (double)PageSize);
+		TotalPages = Math.Max(1, (int)Math.Ceiling((double)Items.Length / (double)PageSize));
 		CurrentPage = PageSize > 0 ? CurrentIndex / PageSize : 0;
 		// endregion Pagination Calc
 
 		int page_start = CurrentPage * PageSize;
 		int page_item_count = Math.Min(PageSize, Items.Length - page_start);
-		int line_count = pad_to_page_size ? PageSize : page_item_count;
+		int line_count = pad_to_page_size ? PageSize : Math.Max(1, page_item_count);
 
 		for (int i = 0; i < line_count; i++) {
 			if (i < page_item_count)
 			{
 				int abs_index = page_start + i;
 				buffer.Append(BuildItemLine(abs_index));
+				buffer.Append('\n');
+			}
+			else if (i == 0 && Items.Length == 0)
+			{
+				buffer.Append(BuildNoMatchesLine());
 				buffer.Append('\n');
 			}
 			else
@@ -472,8 +519,8 @@ internal sealed partial class Picker
 		bool has_border = BufferConfig.HasValue;
 		int inner_width = has_border ? CachedWidth - 2 : CachedWidth;
 
-		Item current = Items[CurrentIndex];
-		bool show_help = current.HelpMessage is not null && !HelpMessageFitsInline;
+		string? help_message = Items.Length > 0 ? Items[CurrentIndex].HelpMessage : null;
+		bool show_help = help_message is not null && !HelpMessageFitsInline;
 
 		if (has_border)
 		{
@@ -484,7 +531,7 @@ internal sealed partial class Picker
 
 			if (show_help)
 			{
-				string help_text = ("  " + current.HelpMessage!).TruncateIf(inner_width);
+				string help_text = ("  " + help_message!).TruncateIf(inner_width);
 				int help_width = help_text.VisualWidth();
 				int right_padding = Math.Max(0, inner_width - help_width);
 				buffer.Append(BackgroundColor).Append(ForegroundColor)
@@ -503,7 +550,7 @@ internal sealed partial class Picker
 		{
 			if (show_help)
 			{
-				string help_text = ("  " + current.HelpMessage!).TruncateIf(CachedWidth);
+				string help_text = ("  " + help_message!).TruncateIf(CachedWidth);
 				buffer.Append(ForegroundColor).Append(ANSI.SEQUENCE.ITALIC).Append(help_text).Append(ANSI.SEQUENCE.RESET_ITALIC);
 			}
 		}
@@ -547,7 +594,7 @@ internal sealed partial class Picker
 		string text = item.DisplayText.TruncateIf(CachedWidth - 4 - border_chars - hotkey_visual_len);
 
 		ItemConfig? config = BufferConfig?.Item;
-		bool is_selected = SelectedIndices.Contains(absolute_index);
+		bool is_selected = SelectedIndices.Contains(item.Ordinal);
 		bool is_current = absolute_index == CurrentIndex;
 
 		string prefix_ansi = "";
@@ -584,6 +631,7 @@ internal sealed partial class Picker
 		string item_style = item.Style.HasValue
 			? item.Style.Value.ToAnsi()
 			: "";
+		string display_text = HighlightMatches(text, MatchPositions[absolute_index], item_fg);
 
 		string left_border = "";
 		string right_border = "";
@@ -641,7 +689,7 @@ internal sealed partial class Picker
 			  .Append(' ').Append(prefix_ansi)
 			  .Append(item_fg).Append(BackgroundColor)
 			  .Append(ANSI.SEQUENCE.REVERSE_VIDEO)
-			  .Append(' ').Append(hotkey_label).Append(text_bg).Append(item_style).Append(text)
+			  .Append(' ').Append(hotkey_label).Append(text_bg).Append(item_style).Append(display_text)
 			  .Append(ANSI.SEQUENCE.RESET);
 
 			if (help_inline.Length > 0)
@@ -685,7 +733,7 @@ internal sealed partial class Picker
 			  .Append(BackgroundColor).Append("  ")
 			  .Append(prefix_ansi)
 			  .Append(item_fg).Append(BackgroundColor)
-			  .Append(' ').Append(hotkey_label).Append(text_bg).Append(item_style).Append(text)
+			  .Append(' ').Append(hotkey_label).Append(text_bg).Append(item_style).Append(display_text)
 			  .Append(ANSI.SEQUENCE.RESET);
 			if (help_inline.Length > 0)
 			{

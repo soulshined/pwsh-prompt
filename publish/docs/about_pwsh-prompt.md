@@ -23,8 +23,8 @@ $port = Prompt-Input "Port number" -ExpectedType int -Validation {
 ## Prompt-Choice
 
 Prompts the user to select one or more items from a navigable picker.
-Supports hotkeys, descriptions, pagination, and alternate screen buffer
-rendering.
+Supports hotkeys, descriptions, pagination, fuzzy search, and
+alternate screen buffer rendering.
 
 ```
 $i = Prompt-Choice @("Red", "Green", "Blue") "Pick a color"
@@ -67,3 +67,5 @@ Text decoration uses combinable TextStyle flags. See `about_TextStyle`.
 [about_ItemConfig](https://github.com/soulshined/pwsh-prompt/wiki/about_ItemConfig)
 
 [about_PaginationConfig](https://github.com/soulshined/pwsh-prompt/wiki/about_PaginationConfig)
+
+[about_SearchConfig](https://github.com/soulshined/pwsh-prompt/wiki/about_SearchConfig)

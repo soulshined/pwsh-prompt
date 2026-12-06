@@ -16,6 +16,9 @@ namespace PwshPrompt.Cmdlets;
 /// digit keys (1-based page-relative), or hotkeys defined on individual items. When
 /// <c>-Multiple</c> is set, the user may toggle multiple selections before confirming with Enter.</para>
 ///
+/// <para>Pressing <c>/</c> starts a fuzzy search that narrows the choices as the user types. See
+/// <c>-Search</c> to change the key, the redraw debounce, or match highlighting.</para>
+///
 /// <para><b>Output:</b> An <c>int[]</c> of 0-based indices into the original <c>-Choices</c> array,
 /// or <c>$null</c> when the user cancels with Escape or Ctrl-C.</para>
 ///
@@ -25,7 +28,8 @@ namespace PwshPrompt.Cmdlets;
 /// (mixed non-hashtable element types in <c>-Choices</c>, missing <c>Value</c> key in a hashtable
 /// choice, unknown key in a hashtable choice, <c>-Message</c> or <c>-Title</c> is not a string or
 /// hashtable, <c>-Message</c> text exceeds 228 characters, <c>-Default</c> index is out of range,
-/// unknown key in <c>-AlternateBuffer</c>). These represent developer mistakes and are thrown
+/// unknown key in <c>-AlternateBuffer</c>, unknown key or invalid value in <c>-Search</c>, a choice
+/// <c>HotKey</c> equal to the search key). These represent developer mistakes and are thrown
 /// during parameter validation in <c>BeginProcessing</c>.</description></item>
 /// <item><description><c>NonInteractiveTerminal</c> — the cmdlet requires an interactive terminal
 /// (a real console with <c>Console.KeyAvailable</c> support) but none is attached. Thrown
@@ -88,6 +92,15 @@ namespace PwshPrompt.Cmdlets;
 ///   }
 /// }</code>
 /// <para>Renders in the alternate screen buffer with custom colors and double-line box-drawing border.</para>
+/// </example>
+/// <example>
+/// <code>$verbs = (Get-Verb).Verb
+/// Prompt-Choice $verbs "Pick a verb" -Search @{
+///   Key = "s"
+///   Debounce = 200
+///   HighlightColor = @("Cyan", "0;255;255")
+/// }</code>
+/// <para>Press <c>s</c> and type (e.g. <c>cnv</c> for Convert, ConvertFrom and ConvertTo) to narrow a long list. The list redraws 200ms after the last keystroke and matched characters are shown in cyan.</para>
 /// </example>
 [Cmdlet("Prompt", "Choice", HelpUri = "https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Choice")]
 [OutputType(typeof(int[]))]
@@ -200,10 +213,40 @@ public class PromptChoiceCmdlet : PSCmdlet
 		HelpMessage = "Alternate buffer appearance. `@{}` for defaults. See `about_BufferConfig`.")]
 	public Hashtable? AlternateBuffer { get; set; }
 
+	/// <summary>
+	/// <para>Configures fuzzy search. Search is always available this is strictly for behavior customization.
+	/// Press the search key (<c>/</c> by default) and type to narrow the choices.
+	/// Matching is done against each choice's <c>Value</c> text. The typed characters must appear
+	/// in order but not necessarily next to each other, and results are ranked best match first.
+	/// Case is ignored unless the query contains an uppercase character.
+	/// See <see cref="SearchConfig"/> for the full hashtable schema.</para>
+	///
+	/// <para>While typing, every key goes to the query. <c>Enter</c> confirms the search and returns use to
+	/// navigating the results, <c>Backspace</c> deletes a character, and <c>Esc</c> clears the search.
+	/// With a confirmed search, <c>Esc</c> clears the search first and cancels the prompt on the next press.
+	/// Selections made in multi-select mode are kept while the search changes.
+	/// The output always holds indices into the original <c>-Choices</c> array.</para>
+	///
+	/// <para>Hashtable keys (case-insensitive):</para>
+	/// <list type="bullet">
+	/// <item><description><c>Key</c> - single character that starts a search. Default <c>/</c>. Whitespace, digits and <c>?</c> are not allowed.</description></item>
+	/// <item><description><c>Debounce</c> - milliseconds to wait after the last keystroke before redrawing the choices. Default <c>100</c>; <c>0</c> redraws on every keystroke.</description></item>
+	/// <item><description><c>Highlight</c> - <c>$true</c> (default) or <c>$false</c> to highlight the matched characters.</description></item>
+	/// <item><description><c>HighlightColor</c> - foreground color of the highlighted characters (see <see cref="AnsiColor"/>).</description></item>
+	/// </list>
+	///
+	/// <para>An unknown key or invalid value throws a terminating <c>ParameterDefinitionError</c>, as does
+	/// a choice whose <c>HotKey</c> is the search key.</para>
+	/// </summary>
+	[Parameter(Mandatory = false,
+		HelpMessage = "Fuzzy search configuration: Key, Debounce, Highlight, HighlightColor. See `about_SearchConfig`.")]
+	public Hashtable? Search { get; set; }
+
 	private Types.Items _choices;
 	private Label _messageLabel;
 	private Label? _titleLabel;
 	private BufferConfig? _bufferConfig;
+	private SearchConfig _searchConfig;
 
 	/// <inheritdoc />
 	protected override void BeginProcessing()
@@ -274,6 +317,33 @@ public class PromptChoiceCmdlet : PSCmdlet
 				ErrorCategory.InvalidArgument,
 				Default));
 		}
+
+		try
+		{
+			_searchConfig = SearchConfig.FromParameter(Search, nameof(Search));
+		}
+		catch (PSArgumentException ex)
+		{
+			ThrowTerminatingError(new ErrorRecord(
+				ex,
+				"ParameterDefinitionError",
+				ErrorCategory.InvalidArgument,
+				Search));
+		}
+
+		for (int i = 0; i < _choices.Count; i++)
+		{
+			if (_choices[i].HotKey != _searchConfig.Key)
+				continue;
+
+			ThrowTerminatingError(new ErrorRecord(
+				new PSArgumentException(
+					$"Choice at index {i} uses HotKey '{_searchConfig.Key}', which is the search key. Use a different HotKey or set another search key with -Search @{{ Key = '...' }}",
+					nameof(Choices)),
+				"ParameterDefinitionError",
+				ErrorCategory.InvalidArgument,
+				Choices[i]));
+		}
 	}
 
 	/// <inheritdoc />
@@ -290,7 +360,8 @@ public class PromptChoiceCmdlet : PSCmdlet
 				Default,
 				Multiple.IsPresent,
 				Host.UI.RawUI,
-				new PwshPrompt.IO.Buffer());
+				new PwshPrompt.IO.Buffer(),
+				_searchConfig);
 
 			int[]? result = selector.Run();
 			if (result != null)

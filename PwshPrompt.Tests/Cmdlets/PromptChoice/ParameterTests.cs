@@ -170,9 +170,79 @@ public class ParameterTests : IDisposable
 		Assert.Equal("NonInteractiveTerminal", result.TerminatingErrorId);
 	}
 
+	[Fact]
+	public void Search_with_all_keys()
+	{
+		var result = Invoke(new() {
+			["Search"] = new Hashtable {
+				{ "Key", "s" },
+				{ "Debounce", 0 },
+				{ "Highlight", false },
+				{ "HighlightColor", new object[] { "Cyan", "0;255;255" } }
+			}
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("NonInteractiveTerminal", result.TerminatingErrorId);
+	}
+
+	[Fact]
+	public void Slash_hotkey_allowed_when_search_key_changed()
+	{
+		var result = Invoke(new() {
+			["Choices"] = new object[] { new Hashtable { { "Value", "a" }, { "HotKey", "/" } } },
+			["Search"] = new Hashtable { { "Key", "s" } }
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("NonInteractiveTerminal", result.TerminatingErrorId);
+	}
+
 	#endregion
 
 	#region Fail tests
+
+	[Fact]
+	public void Search_unknown_key()
+	{
+		var result = Invoke(new() {
+			["Search"] = new Hashtable { { "Bogus", 1 } }
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("ParameterDefinitionError", result.TerminatingErrorId);
+	}
+
+	[Fact]
+	public void Search_negative_debounce()
+	{
+		var result = Invoke(new() {
+			["Search"] = new Hashtable { { "Debounce", -1 } }
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("ParameterDefinitionError", result.TerminatingErrorId);
+	}
+
+	[Fact]
+	public void HotKey_equal_to_default_search_key()
+	{
+		var result = Invoke(new() {
+			["Choices"] = new object[] {
+				new Hashtable { { "Value", "a" } },
+				new Hashtable { { "Value", "b" }, { "HotKey", "/" } }
+			}
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("ParameterDefinitionError", result.TerminatingErrorId);
+	}
+
+	[Fact]
+	public void HotKey_equal_to_custom_search_key()
+	{
+		var result = Invoke(new() {
+			["Choices"] = new object[] { new Hashtable { { "Value", "a" }, { "HotKey", "s" } } },
+			["Search"] = new Hashtable { { "Key", "s" } }
+		});
+		Assert.True(result.HadTerminatingError);
+		Assert.Equal("ParameterDefinitionError", result.TerminatingErrorId);
+	}
 
 	[Fact]
 	public void Mixed_string_and_int_choices()

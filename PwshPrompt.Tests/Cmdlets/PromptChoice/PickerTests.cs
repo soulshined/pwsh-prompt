@@ -15,10 +15,10 @@ public class PickerTests
 	private static readonly PSHostRawUserInterface RawUI = new TestPSHostRawUI();
 
 	private static Item[] MakeItems(params string[] values)
-		=> values.Select(v => new Item { Value = v, DisplayText = v }).ToArray();
+		=> values.Select((v, i) => new Item { Ordinal = i, Value = v, DisplayText = v }).ToArray();
 
 	private static Item[] MakeItemsWithHotKey(params (string value, char hotkey)[] entries)
-		=> entries.Select(e => new Item { Value = e.value, DisplayText = e.value, HotKey = e.hotkey }).ToArray();
+		=> entries.Select((e, i) => new Item { Ordinal = i, Value = e.value, DisplayText = e.value, HotKey = e.hotkey }).ToArray();
 
 	private static Label MakeLabel(string text)
 		=> new(RawUI, null, text);

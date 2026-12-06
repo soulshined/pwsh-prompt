@@ -16,24 +16,27 @@ public class PickerDescriptionTests
 	private static readonly PSHostRawUserInterface RawUI = new TestPSHostRawUI();
 
 	private static Item[] MakeItemsWithDescription(params (string value, string? description)[] entries)
-		=> entries.Select(e => new Item
+		=> entries.Select((e, i) => new Item
 		{
+			Ordinal = i,
 			Value = e.value,
 			DisplayText = e.value,
 			Description = e.description
 		}).ToArray();
 
 	private static Item[] MakeItemsWithHelp(params (string value, string? help)[] entries)
-		=> entries.Select(e => new Item
+		=> entries.Select((e, i) => new Item
 		{
+			Ordinal = i,
 			Value = e.value,
 			DisplayText = e.value,
 			HelpMessage = e.help
 		}).ToArray();
 
 	private static Item[] MakeItemsWithBoth(params (string value, string? help, string? description)[] entries)
-		=> entries.Select(e => new Item
+		=> entries.Select((e, i) => new Item
 		{
+			Ordinal = i,
 			Value = e.value,
 			DisplayText = e.value,
 			HelpMessage = e.help,

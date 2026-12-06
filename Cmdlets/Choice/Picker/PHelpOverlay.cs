@@ -15,9 +15,13 @@ internal sealed partial class Picker
 		new[] { "PgUp / PgDn",		"Next • Previous page" },
 		new[] { "C-Home / C-End",	"First • Last page" },
 		new[] { "F1",				"View full description" },
-		new[] { "Esc",				"Cancel" },
+		new[] { SEARCH_ENTRY_KEY,	"Search • Enter confirms search" },
+		new[] { "Esc",				"Clear search • Cancel" },
 		new[] { "?",				"Toggle this overlay" },
 	};
+
+	// Placeholder replaced with the configured search key when rendering.
+	private const string SEARCH_ENTRY_KEY = "/";
 
 	private static readonly string[][] HELP_OVERLAY_ENTRIES_SINGLE_MODE =
 		Array.FindAll(HELP_OVERLAY_ENTRIES, static e =>
@@ -28,9 +32,9 @@ internal sealed partial class Picker
 	private void RenderHelpOverlay() {
 		StringBuilder sb = new();
 
-		string[][] entries = SupportsMultiple
-			? HELP_OVERLAY_ENTRIES
-			: HELP_OVERLAY_ENTRIES_SINGLE_MODE;
+		string[][] entries = Array.ConvertAll(
+			SupportsMultiple ? HELP_OVERLAY_ENTRIES : HELP_OVERLAY_ENTRIES_SINGLE_MODE,
+			e => e[0] == SEARCH_ENTRY_KEY ? new[] { Search.Key.ToString(), e[1] } : e);
 
 		int width = CachedWidth - 10;
 		int height = entries.Length + 4;

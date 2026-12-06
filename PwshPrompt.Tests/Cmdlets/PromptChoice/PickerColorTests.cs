@@ -19,10 +19,10 @@ public class PickerColorTests
 		=> new() { ForegroundColor = fg, BackgroundColor = bg };
 
 	private static Item[] MakeItems(params string[] values)
-		=> values.Select(v => new Item { Value = v, DisplayText = v }).ToArray();
+		=> values.Select((v, i) => new Item { Ordinal = i, Value = v, DisplayText = v }).ToArray();
 
 	private static Item[] MakeItems(int count)
-		=> Enumerable.Range(1, count).Select(i => new Item { Value = $"item{i}", DisplayText = $"item{i}" }).ToArray();
+		=> Enumerable.Range(1, count).Select(i => new Item { Ordinal = i - 1, Value = $"item{i}", DisplayText = $"item{i}" }).ToArray();
 
 	private static BufferConfig MakeBufferConfig(PSHostRawUserInterface rawUI)
 		=> BufferConfig.FromParameter(new Hashtable(), "AlternateBuffer", rawUI);

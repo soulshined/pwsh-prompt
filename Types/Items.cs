@@ -18,6 +18,11 @@ internal record struct Item
 		{ "BackgroundColor", new string[1] { "bg" }}
 	};
 
+	/// <summary>
+	/// 0-based position of this item in the original <c>-Choices</c> array. Stays stable while
+	/// searching reorders or hides items, and is the value returned to the caller.
+	/// </summary>
+	internal int Ordinal { get; init; }
 	internal object Value { get; init; }
 	internal string DisplayText { get; init; }
 	internal string? Description { get; init; }
@@ -78,6 +83,7 @@ internal record struct Item
 				$"Choices hashtable at index {index} is missing the required 'Value' key", parameterName);
 
 		return new Item {
+			Ordinal = index,
 			Value = val,
 			DisplayText = ResolveDisplayText(val),
 			Description = description,
@@ -136,7 +142,7 @@ internal readonly struct Items : IReadOnlyList<Item>
 						$"All choices must be the same type. Expected '{element_type.Name}' but found '{item_type.Name}' at index {i}", parameterName);
 
 				element_type = item_type;
-				items[i] = new Item { Value = item, DisplayText = item.ToString() ?? "" };
+				items[i] = new Item { Ordinal = i, Value = item, DisplayText = item.ToString() ?? "" };
 			}
 		}
 

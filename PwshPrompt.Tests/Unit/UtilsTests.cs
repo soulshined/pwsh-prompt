@@ -22,6 +22,21 @@ public class StringExtensionsTests
 		public void No_newlines_unchanged() => Assert.Equal("hello", "hello".StripNewlines());
 	}
 
+	public class UnpairedSurrogates
+	{
+		[Fact]
+		public void High_surrogate_is_one_cell_wide() => Assert.Equal(3, "a\uD83Db".VisualWidth());
+
+		[Fact]
+		public void Low_surrogate_is_one_cell_wide() => Assert.Equal(3, "a\uDE00b".VisualWidth());
+
+		[Fact]
+		public void Pair_is_two_cells_wide() => Assert.Equal(4, "a\uD83D\uDE00b".VisualWidth());
+
+		[Fact]
+		public void Truncating_does_not_throw() => Assert.Equal("\uD83Dab\u2026", "\uD83Dabcdef".TruncateIf(4));
+	}
+
 	public class VisualWidth
 	{
 		[Fact]

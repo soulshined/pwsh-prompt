@@ -22,6 +22,20 @@ public class ItemsTests
 		}
 
 		[Fact]
+		public void Ordinal_is_position_in_choices()
+		{
+			Items choices = Items.FromParameter(new object[] {
+				new Hashtable { { "Value", "a" } },
+				new Hashtable { { "Value", "b" } },
+				new Hashtable { { "Value", "c" } }
+			}, "p");
+			Assert.Equal(new[] { 0, 1, 2 }, choices.Select(c => c.Ordinal));
+
+			Items plain = Items.FromParameter(new object[] { "x", "y" }, "p");
+			Assert.Equal(new[] { 0, 1 }, plain.Select(c => c.Ordinal));
+		}
+
+		[Fact]
 		public void Int_array_produces_items()
 		{
 			Items choices = Items.FromParameter(new object[] { 1, 2, 3 }, "p");
