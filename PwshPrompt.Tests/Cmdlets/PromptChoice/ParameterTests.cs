@@ -1,7 +1,12 @@
 using System.Collections;
+using System.Management.Automation;
+using PwshPrompt.Cmdlets;
+using PwshPrompt.Consts;
 using PwshPrompt.Enums;
+using PwshPrompt.IO;
 using PwshPrompt.Tests.Helpers;
 using Xunit;
+using static PwshPrompt.Tests.Helpers.TestBuffer;
 
 namespace PwshPrompt.Tests.Cmdlets.PromptChoice;
 
@@ -21,7 +26,7 @@ public class ParameterTests : IDisposable
 	}
 
 	#region Pass tests
-	// These pass BeginProcessing but fail at ProcessRecord with NonInteractiveTerminal
+	// These pass parameter validation but fail when the picker starts with NonInteractiveTerminal
 	// because there is no real console attached.
 
 	[Fact]
@@ -196,6 +201,13 @@ public class ParameterTests : IDisposable
 		Assert.Equal("NonInteractiveTerminal", result.TerminatingErrorId);
 	}
 
+	[Fact]
+	public void Piped_choices_are_collected_before_validation()
+	{
+		var result = _harness.Run("'a', 'b', 'c' | Prompt-Choice -Message 'Pick one' -Default 2");
+		Assert.Equal("NonInteractiveTerminal", result.FirstErrorId);
+	}
+
 	#endregion
 
 	#region Fail tests
@@ -350,6 +362,122 @@ public class ParameterTests : IDisposable
 		});
 		Assert.True(result.HadTerminatingError);
 		Assert.Equal("ParameterDefinitionError", result.TerminatingErrorId);
+	}
+
+	[Fact]
+	public void Piped_choices_Default_out_of_range()
+	{
+		var result = _harness.Run("'a', 'b' | Prompt-Choice -Message 'Pick one' -Default 2");
+		Assert.Equal("ParameterDefinitionError", result.FirstErrorId);
+	}
+
+	[Fact]
+	public void Piped_choices_mixed_types_across_records()
+	{
+		var result = _harness.Run("'a', 1 | Prompt-Choice -Message 'Pick one'");
+		Assert.Equal("ParameterDefinitionError", result.FirstErrorId);
+	}
+
+	#endregion
+
+	#region Interactive
+	// PromptChoiceCmdlet.CreateBuffer is static. Tests that invoke Prompt-Choice belong in this class,
+	// because xUnit never runs tests of the same class in parallel.
+
+	private static CmdletResult WithBuffer(TestBuffer buffer, Func<CmdletResult> invoke)
+	{
+		Func<IBuffer> previous = PromptChoiceCmdlet.CreateBuffer;
+		PromptChoiceCmdlet.CreateBuffer = () => buffer;
+		try
+		{
+			return invoke();
+		}
+		finally
+		{
+			PromptChoiceCmdlet.CreateBuffer = previous;
+		}
+	}
+
+	private string RenderInAlternateBuffer(object message, object? title = null)
+	{
+		TestBuffer buffer = new(Key(ConsoleKey.Enter, '\r'));
+		Dictionary<string, object?> parameters = new()
+		{
+			["Message"] = message,
+			["AlternateBuffer"] = new Hashtable { ["fg"] = Colors.GREEN }
+		};
+		if (title is not null)
+			parameters["Title"] = title;
+
+		CmdletResult result = WithBuffer(buffer, () => Invoke(parameters));
+		Assert.False(result.HadTerminatingError);
+		return buffer.AllWritten;
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void String_message_is_snow_in_alternate_buffer(bool wrapped)
+	{
+		string written = RenderInAlternateBuffer(wrapped ? new PSObject("Pick") : "Pick");
+		Assert.Contains(ANSI.COLOR.SNOW.Fg, written);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void String_title_is_snow_in_alternate_buffer(bool wrapped)
+	{
+		// A hashtable message is not snow, so only the title can be
+		string written = RenderInAlternateBuffer(
+			new Hashtable { ["Text"] = "Pick" },
+			wrapped ? new PSObject("Heads up") : "Heads up");
+		Assert.Contains(ANSI.COLOR.SNOW.Fg, written);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void Hashtable_message_and_title_keep_the_alternate_buffer_color(bool wrapped)
+	{
+		Hashtable message = new() { ["Text"] = "Pick" };
+		Hashtable title = new() { ["Text"] = "Heads up" };
+		string written = wrapped
+			? RenderInAlternateBuffer(new PSObject(message), new PSObject(title))
+			: RenderInAlternateBuffer(message, title);
+		Assert.Contains("Pick", written);
+		Assert.Contains("Heads up", written);
+		Assert.DoesNotContain(ANSI.COLOR.SNOW.Fg, written);
+	}
+
+	[Theory]
+	[InlineData("'Pick'")]
+	[InlineData("([psobject]::new('Pick'))")]
+	public void String_message_from_a_script_is_snow_in_alternate_buffer(string message)
+	{
+		TestBuffer buffer = new(Key(ConsoleKey.Enter, '\r'));
+		CmdletResult result = WithBuffer(buffer, () => _harness.Run(
+			$"Prompt-Choice a, b {message} -AlternateBuffer @{{ fg = @('Green', 'Green') }}"));
+		Assert.Empty(result.Errors);
+		Assert.Contains(ANSI.COLOR.SNOW.Fg, buffer.AllWritten);
+	}
+
+	[Fact]
+	public void Piped_choices_are_shown_in_a_single_picker()
+	{
+		TestBuffer buffer = new(Key(ConsoleKey.DownArrow), Key(ConsoleKey.DownArrow), Key(ConsoleKey.Enter, '\r'));
+		CmdletResult result = WithBuffer(buffer, () => _harness.Run("'a', 'b', 'c' | Prompt-Choice -Message 'Pick one'"));
+		Assert.Empty(result.Errors);
+		Assert.Equal(new[] { 2 }, Assert.Single(result.Output).BaseObject);
+	}
+
+	[Fact]
+	public void Escape_outputs_nothing()
+	{
+		TestBuffer buffer = new(Key(ConsoleKey.Escape, '\x1b'));
+		CmdletResult result = WithBuffer(buffer, () => Invoke(new()));
+		Assert.False(result.HadTerminatingError);
+		Assert.Empty(result.Output);
 	}
 
 	#endregion

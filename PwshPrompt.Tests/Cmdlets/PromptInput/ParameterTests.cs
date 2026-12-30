@@ -138,6 +138,17 @@ public class ParameterTests
 			Assert.False(result.HadTerminatingError);
 		}
 
+		[Fact]
+		public void Message_from_pipeline_produces_output()
+		{
+			using CmdletHarness harness = new("hello");
+			CmdletResult result = harness.Run("'Enter name' | Prompt-Input -Title 'My Title'");
+			Assert.Empty(result.Errors);
+			Assert.Equal("hello", result.Output[0].BaseObject);
+			Assert.Contains("My Title", string.Join("", harness.Host.TestUI.WrittenLines));
+			Assert.Contains("Enter name", string.Join("", harness.Host.TestUI.WrittenLines));
+		}
+
 	}
 
 	public class Fail

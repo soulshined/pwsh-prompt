@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Management.Automation;
+using PwshPrompt.IO;
 using PwshPrompt.IO.Choice;
 using PwshPrompt.Configs;
 using PwshPrompt.Enums;
@@ -20,7 +21,7 @@ namespace PwshPrompt.Cmdlets;
 /// <c>-Search</c> to change the key, the redraw debounce, or match highlighting.</para>
 ///
 /// <para><b>Output:</b> An <c>int[]</c> of 0-based indices into the original <c>-Choices</c> array,
-/// or <c>$null</c> when the user cancels with Escape or Ctrl-C.</para>
+/// or <c>$null</c> when the user cancels with Escape. Ctrl-C stops the pipeline.</para>
 ///
 /// <para><b>Terminating errors:</b></para>
 /// <list type="bullet">
@@ -30,10 +31,10 @@ namespace PwshPrompt.Cmdlets;
 /// hashtable, <c>-Message</c> text exceeds 228 characters, <c>-Default</c> index is out of range,
 /// unknown key in <c>-AlternateBuffer</c>, unknown key or invalid value in <c>-Search</c>, a choice
 /// <c>HotKey</c> equal to the search key). These represent developer mistakes and are thrown
-/// during parameter validation in <c>BeginProcessing</c>.</description></item>
+/// before the picker is shown.</description></item>
 /// <item><description><c>NonInteractiveTerminal</c> — the cmdlet requires an interactive terminal
 /// (a real console with <c>Console.KeyAvailable</c> support) but none is attached. Thrown
-/// during <c>ProcessRecord</c>.</description></item>
+/// when the picker starts.</description></item>
 /// </list>
 ///
 /// <para><b>Non-terminating errors:</b> None. All errors are terminating.</para>
@@ -242,6 +243,9 @@ public class PromptChoiceCmdlet : PSCmdlet
 		HelpMessage = "Fuzzy search configuration: Key, Debounce, Highlight, HighlightColor. See `about_SearchConfig`.")]
 	public Hashtable? Search { get; set; }
 
+	internal static Func<IBuffer> CreateBuffer { get; set; } = static () => new PwshPrompt.IO.Buffer();
+
+	private readonly List<object> _collectedChoices = new();
 	private Types.Items _choices;
 	private Label _messageLabel;
 	private Label? _titleLabel;
@@ -253,19 +257,6 @@ public class PromptChoiceCmdlet : PSCmdlet
 	{
 		try
 		{
-			_choices = Types.Items.FromParameter(Choices, nameof(Choices));
-		}
-		catch (PSArgumentException ex)
-		{
-			ThrowTerminatingError(new ErrorRecord(
-				ex,
-				"ParameterDefinitionError",
-				ErrorCategory.InvalidArgument,
-				Choices));
-		}
-
-		try
-		{
 			if (AlternateBuffer is not null)
 				_bufferConfig = BufferConfig.FromParameter(AlternateBuffer, nameof(AlternateBuffer), Host.UI.RawUI);
 
@@ -274,14 +265,14 @@ public class PromptChoiceCmdlet : PSCmdlet
 			if (Title is not null) {
 				_titleLabel = Label.FromParameter(Host.UI.RawUI, _bufferConfig, Title, nameof(Title), TextStyle.Bold);
 
-				if (_bufferConfig is null || Title is string) {
+				if (_bufferConfig is null || Label.Unwrap(Title) is string) {
 					Label label = _titleLabel.Value;
 					label.ForegroundColor = ANSI.COLOR.SNOW;
 					_titleLabel = label;
 				}
 			}
 
-			if (_bufferConfig is null || Message is string) {
+			if (_bufferConfig is null || Label.Unwrap(Message) is string) {
 				Label label = _messageLabel;
 				label.ForegroundColor = ANSI.COLOR.SNOW;
 				_messageLabel = label;
@@ -307,17 +298,6 @@ public class PromptChoiceCmdlet : PSCmdlet
 				Message));
 		}
 
-		if (Default >= _choices.Count)
-		{
-			ThrowTerminatingError(new ErrorRecord(
-				new PSArgumentException(
-					$"Default index {Default} is out of range. Must be less than {_choices.Count}",
-					nameof(Default)),
-				"ParameterDefinitionError",
-				ErrorCategory.InvalidArgument,
-				Default));
-		}
-
 		try
 		{
 			_searchConfig = SearchConfig.FromParameter(Search, nameof(Search));
@@ -329,6 +309,44 @@ public class PromptChoiceCmdlet : PSCmdlet
 				"ParameterDefinitionError",
 				ErrorCategory.InvalidArgument,
 				Search));
+		}
+	}
+
+	/// <summary>
+	/// Collects the choices only. The picker runs in <see cref="EndProcessing"/> once every choice is known
+	/// </summary>
+	protected override void ProcessRecord()
+	{
+		_collectedChoices.AddRange(Choices);
+	}
+
+	/// <inheritdoc />
+	protected override void EndProcessing()
+	{
+		object[] choices = _collectedChoices.ToArray();
+
+		try
+		{
+			_choices = Types.Items.FromParameter(choices, nameof(Choices));
+		}
+		catch (PSArgumentException ex)
+		{
+			ThrowTerminatingError(new ErrorRecord(
+				ex,
+				"ParameterDefinitionError",
+				ErrorCategory.InvalidArgument,
+				choices));
+		}
+
+		if (Default >= _choices.Count)
+		{
+			ThrowTerminatingError(new ErrorRecord(
+				new PSArgumentException(
+					$"Default index {Default} is out of range. Must be less than {_choices.Count}",
+					nameof(Default)),
+				"ParameterDefinitionError",
+				ErrorCategory.InvalidArgument,
+				Default));
 		}
 
 		for (int i = 0; i < _choices.Count; i++)
@@ -342,13 +360,9 @@ public class PromptChoiceCmdlet : PSCmdlet
 					nameof(Choices)),
 				"ParameterDefinitionError",
 				ErrorCategory.InvalidArgument,
-				Choices[i]));
+				choices[i]));
 		}
-	}
 
-	/// <inheritdoc />
-	protected override void ProcessRecord()
-	{
 		try
 		{
 			Picker selector = new(
@@ -360,7 +374,7 @@ public class PromptChoiceCmdlet : PSCmdlet
 				Default,
 				Multiple.IsPresent,
 				Host.UI.RawUI,
-				new PwshPrompt.IO.Buffer(),
+				CreateBuffer(),
 				_searchConfig);
 
 			int[]? result = selector.Run();

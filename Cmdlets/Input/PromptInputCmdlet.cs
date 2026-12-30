@@ -189,6 +189,15 @@ public class PromptInputCmdlet : PSCmdlet
 				Culture));
 		}
 
+		if (!string.IsNullOrWhiteSpace(Default)) {
+			_default = Default.Trim();
+		}
+	}
+
+	/// <inheritdoc />
+	protected override void ProcessRecord()
+	{
+		// -Message is not bound yet in BeginProcessing when it comes from the pipeline
 		try
 		{
 			if (Title is not null) {
@@ -207,14 +216,6 @@ public class PromptInputCmdlet : PSCmdlet
 				null));
 		}
 
-		if (!string.IsNullOrWhiteSpace(Default)) {
-			_default = Default.Trim();
-		}
-	}
-
-	/// <inheritdoc />
-	protected override void ProcessRecord()
-	{
 		int attempts = 0;
 		while (true)
 		{
