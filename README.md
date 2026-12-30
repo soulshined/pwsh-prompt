@@ -65,6 +65,11 @@ $selected = Prompt-Choice @(
 ) "Deploy to:" -Multiple
 ```
 
+_Yes/no confirmation_
+```powershell
+if (Prompt-Confirm "Delete ${File}?") { Remove-Item $File }
+```
+
 ## Commands
 
 ### [Prompt-Input](https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Input)
@@ -90,6 +95,16 @@ Navigable single or multi-select choice picker
 - **Alternate buffer** - fullscreen rendering with complete customization
 - **Per-item styling** - individual choices can override foreground, background, and style
 
+### [Prompt-Confirm](https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Confirm)
+
+Yes/no confirmation that outputs a `[bool]`
+
+- **Keyboard driven** - Left/Right arrows or hotkeys to change the answer, Enter to confirm
+- **Safe default** - Starts on `No`. Can be set with `-Default Yes`
+- **Custom labels** - `-YesLabel Delete -NoLabel Keep` with matching `d`/`k` hotkeys and per-option descriptions
+- **Danger styling** - `-Danger` highlights destructive actions in red
+- **Script friendly** - `-Force` skips the interactive prompt, Escape counts as no, and an explicit `-Default` is used when there is no interactive terminal
+
 ### [Styling](https://github.com/soulshined/pwsh-prompt/wiki/about_Label)
 
 Every label parameter accepts a plain string or a hashtable for full styling control:
@@ -113,5 +128,6 @@ Full reference docs are available on the [wiki](https://github.com/soulshined/pw
 ```powershell
 Get-Help Prompt-Input -Full
 Get-Help Prompt-Choice -Full
+Get-Help Prompt-Confirm -Full
 Get-Help about_pwsh-prompt
 ```

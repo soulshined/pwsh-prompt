@@ -36,9 +36,20 @@ $selected = Prompt-Choice @(
 ) "Deploy to:" -Multiple
 ```
 
+## Prompt-Confirm
+
+Prompts the user with a yes/no question and outputs a bool. Supports
+custom labels with hotkeys, per-option descriptions, danger styling,
+and -Force for auto-confirm scenarios.
+
+```
+if (Prompt-Confirm "Continue?") { ... }
+$drop = Prompt-Confirm "Drop the database?" -YesLabel Drop -NoLabel Cancel -Danger
+```
+
 ## Customization
 
-Both cmdlets accept label configurations for designated parameters and buffer configurations (they
+All cmdlets accept label configurations for designated parameters and buffer configurations (they
 will be marked as Label configuration compatible)
 A label can be a plain string or a hashtable with Text,
 ForegroundColor, BackgroundColor, and Style keys. See `about_Label` for
@@ -53,6 +64,8 @@ Text decoration uses combinable TextStyle flags. See `about_TextStyle`.
 [Prompt-Input](https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Input)
 
 [Prompt-Choice](https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Choice)
+
+[Prompt-Confirm](https://github.com/soulshined/pwsh-prompt/wiki/Prompt-Confirm)
 
 [about_Label](https://github.com/soulshined/pwsh-prompt/wiki/about_Label)
 

@@ -30,7 +30,7 @@ $ManifestData = @{
 	LicenseUri        = 'https://github.com/soulshined/pwsh-prompt/blob/master/LICENSE'
 	ReleaseNotes      = 'https://github.com/soulshined/pwsh-prompt/blob/master/CHANGELOG.md'
 
-	CmdletsToExport   = @('Prompt-Choice', 'Prompt-Input')
+	CmdletsToExport   = @('Prompt-Choice', 'Prompt-Confirm', 'Prompt-Input')
 
 	PackageLicenseExpression = 'MIT'
 }

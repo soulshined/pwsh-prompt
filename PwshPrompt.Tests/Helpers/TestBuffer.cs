@@ -8,6 +8,7 @@ internal sealed class TestBuffer : IBuffer
 	private readonly List<string> _written = new();
 
 	public bool TreatControlCAsInput { get; set; }
+	public bool IsInputRedirected { get; init; }
 	public IReadOnlyList<string> Written => _written;
 	public string AllWritten => string.Concat(_written);
 

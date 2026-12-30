@@ -22,6 +22,19 @@ public class StringExtensionsTests
 		public void No_newlines_unchanged() => Assert.Equal("hello", "hello".StripNewlines());
 	}
 
+	public class CollapseNewlines
+	{
+		[Theory]
+		[InlineData("a\nb", "a b")]
+		[InlineData("a\r\nb", "a b")]
+		[InlineData("a \n\n b", "a b")]
+		[InlineData("\na\n", "a")]
+		[InlineData("\n", "")]
+		[InlineData(" a  b ", " a  b ")]
+		[InlineData("", "")]
+		public void Joins_lines_with_single_spaces(string text, string expected) => Assert.Equal(expected, text.CollapseNewlines());
+	}
+
 	public class UnpairedSurrogates
 	{
 		[Fact]

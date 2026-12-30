@@ -83,9 +83,14 @@ internal record struct Label
 		return sb.ToString();
 	}
 
+	/// <summary>
+	/// Safely unwraps <see cref="PSObject"/>.
+	/// </summary>
+	internal static object? Unwrap(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
+
 	internal static Label FromParameter(PSHostRawUserInterface rawUI, BufferConfig? buffer_config, object? value, string parameterName, TextStyle defaultStyle = TextStyle.None)
 	{
-		return value switch
+		return Unwrap(value) switch
 		{
 			string text => new Label(rawUI, buffer_config.HasValue ? buffer_config : null, text, defaultStyle),
 			Hashtable hashtable => new Label(rawUI, buffer_config, hashtable, defaultStyle),

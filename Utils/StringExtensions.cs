@@ -12,6 +12,16 @@ internal static class StringExtensions {
 		return text.Replace("\n", "").Replace("\r", "");
 	}
 
+	/// <summary>
+	/// Joins the lines of the text with single spaces. Blank lines are dropped.
+	/// </summary>
+	internal static string CollapseNewlines(this string text) {
+		if (text.IndexOfAny(['\r', '\n']) < 0)
+			return text;
+
+		return string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+	}
+
 	internal static string TruncateIf(this string text, int max_visual_width) {
 		if (text.VisualWidth() < max_visual_width)
 			return text;

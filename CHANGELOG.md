@@ -6,6 +6,14 @@
     - Keybind is `/` to fuzzy search choices. Results are ranked best match first and matched characters are highlighted
     - Adds `-Search` parameter to configure the search `Key` of an object/choice, also can configure the redraw debounce (ms), and highlight / highlightColor. See `about_SearchConfig`
     - A choice `HotKey` equal to the search key now throws a terminating `ParameterDefinitionError`
+- Adds `Prompt-Confirm` cmdlet: a yes/no prompt that outputs a `[bool]`. Effectively a wrapper for a simple Prompt-Choice for confirmation.
+    - `-Default Yes|No` (defaults to `No`)
+    - `-YesLabel` / `-NoLabel` accept a Label configuration per normal conventions. The first letter of each label is its hotkey automatically, falling back to `y`/`n` on a collision
+    - `-YesDescription` / `-NoDescription` shows a description under the highlighted option
+    - `-Danger` styles the 'yes' option in red
+    - `-Force` outputs `$true` without prompting (basically auto-confirming)
+    - Escape outputs `$false`
+    - Without an interactive terminal, an explicitly passed `-Default` is output. Otherwise a terminating `NonInteractiveTerminal` error is thrown
 - Fixed `Prompt-Choice` leaving stale lines on screen when the expanded legend is wider than the terminal
 
 ## v0.0.4

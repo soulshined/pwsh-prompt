@@ -17,6 +17,7 @@ internal sealed class CmdletHarness : IDisposable
 		InitialSessionState iss = InitialSessionState.CreateDefault2();
 		iss.Commands.Add(new SessionStateCmdletEntry("Prompt-Input", typeof(PromptInputCmdlet), null));
 		iss.Commands.Add(new SessionStateCmdletEntry("Prompt-Choice", typeof(PromptChoiceCmdlet), null));
+		iss.Commands.Add(new SessionStateCmdletEntry("Prompt-Confirm", typeof(PromptConfirmCmdlet), null));
 		_runspace = RunspaceFactory.CreateRunspace(Host, iss);
 		_runspace.Open();
 	}
